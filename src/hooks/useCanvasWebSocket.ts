@@ -69,6 +69,11 @@ export function useCanvasWebSocket(options: UseCanvasWebSocketOptions): UseCanva
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const intentionalCloseRef = useRef(false);
   const mountedRef = useRef(true);
+  // Generation counter — incremented on every cleanup. Handlers captured at connect time
+  // check their generation against the current value; stale handlers (from a previous
+  // connect cycle, e.g. React 18 Strict Mode double-mount) no-op instead of triggering
+  // a spurious reconnect loop.
+  const generationRef = useRef(0);
 
   // Store latest callbacks in refs to avoid reconnect cycles
   const callbacksRef = useRef({ onCanvasUpdate, onCanvasDeleted, onStateRestore, onError });
@@ -82,20 +87,21 @@ export function useCanvasWebSocket(options: UseCanvasWebSocketOptions): UseCanva
   const connect = useCallback(() => {
     if (!mountedRef.current) return;
 
+    const generation = generationRef.current;
     const wsUrl = getWsUrl();
     const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
     setStatus('connecting');
 
     ws.onopen = () => {
-      if (!mountedRef.current) { ws.close(); return; }
+      if (!mountedRef.current || generationRef.current !== generation) { ws.close(); return; }
       retryDelayRef.current = INITIAL_RETRY_DELAY_MS;
       // Subscribe to the canvas
       ws.send(JSON.stringify({ type: 'subscribe', canvasId }));
     };
 
     ws.onmessage = (event) => {
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || generationRef.current !== generation) return;
       let msg: ServerMessage;
       try {
         msg = JSON.parse(event.data as string) as ServerMessage;
@@ -123,7 +129,9 @@ export function useCanvasWebSocket(options: UseCanvasWebSocketOptions): UseCanva
     };
 
     ws.onclose = () => {
-      if (!mountedRef.current) return;
+      // Stale handler from a previous connect cycle (e.g. React Strict Mode double-mount)
+      // — ignore it entirely so it does not trigger a spurious reconnect.
+      if (!mountedRef.current || generationRef.current !== generation) return;
       wsRef.current = null;
       if (intentionalCloseRef.current) {
         setStatus('disconnected');
@@ -150,13 +158,20 @@ export function useCanvasWebSocket(options: UseCanvasWebSocketOptions): UseCanva
     return () => {
       mountedRef.current = false;
       intentionalCloseRef.current = true;
+      generationRef.current += 1; // invalidate any in-flight or pending socket handlers
       if (retryTimerRef.current) {
         clearTimeout(retryTimerRef.current);
         retryTimerRef.current = null;
       }
       if (wsRef.current) {
-        wsRef.current.close();
+        const ws = wsRef.current;
         wsRef.current = null;
+        // If still CONNECTING, skip close() here — onopen will detect the stale
+        // generation and close cleanly, avoiding the "closed before connection
+        // established" browser warning that fires when closing a CONNECTING socket.
+        if (ws.readyState !== WebSocket.CONNECTING) {
+          ws.close();
+        }
       }
     };
   }, [connect]);

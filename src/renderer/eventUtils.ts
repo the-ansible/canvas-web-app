@@ -42,7 +42,11 @@ export function buildEventHandlers(
   // Group handlers by React prop name so we can compose multiple for the same type.
   const groups: Record<string, Array<(e: React.SyntheticEvent) => void>> = {};
 
-  for (const event of events) {
+  for (const rawEvent of events) {
+    // Support both string shorthand ("click") and full ActionEvent objects ({ type, action }).
+    const event: ActionEvent = typeof rawEvent === 'string'
+      ? { type: rawEvent as ActionEvent['type'], action: { type: 'emit', eventName: rawEvent } }
+      : rawEvent;
     const propName = EVENT_TYPE_TO_PROP[event.type] ?? 'onClick';
 
     const handler = (e: React.SyntheticEvent) => {

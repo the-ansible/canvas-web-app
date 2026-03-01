@@ -126,7 +126,7 @@ export function ComponentRenderer({ node, depth = 0 }: ComponentRendererProps) {
   // ============================================================
   if (type === 'container') {
     return (
-      <ContainerComponent props={node.props as any} style={style} {...eventHandlers}>
+      <ContainerComponent props={node.props as any} style={style} className={node.className} data-component-id={node.id} {...eventHandlers}>
         {node.children && renderChildren(node.children)}
       </ContainerComponent>
     );

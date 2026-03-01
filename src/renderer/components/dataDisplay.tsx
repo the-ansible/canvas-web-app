@@ -384,7 +384,7 @@ interface KeyValueComponentProps {
 }
 
 export function KeyValueComponent({ props, style }: KeyValueComponentProps) {
-  const { pairs, layout = 'vertical', columns = 1, divider, keyStyle = 'default' } = props;
+  const { pairs = [], layout = 'vertical', columns = 1, divider, keyStyle = 'default' } = props;
 
   const gridStyle: CSSProperties =
     layout === 'horizontal' && columns > 1

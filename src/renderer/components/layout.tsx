@@ -26,14 +26,19 @@ export function ContainerComponent({ props, style, children, ...rest }: LayoutWr
     flexWrap: props?.wrap ? 'wrap' : undefined,
     ...style,
   };
-  // Filter to only pass React event handlers (on*) to the DOM element
-  const eventProps: Record<string, unknown> = {};
+  // Filter to only pass React event handlers (on*) and data-* attributes to the DOM element
+  const domProps: Record<string, unknown> = {};
+  let className: string | undefined;
   for (const [k, v] of Object.entries(rest)) {
     if (/^on[A-Z]/.test(k) && typeof v === 'function') {
-      eventProps[k] = v;
+      domProps[k] = v;
+    } else if (k === 'className' && typeof v === 'string') {
+      className = v;
+    } else if (k.startsWith('data-')) {
+      domProps[k] = v;
     }
   }
-  return <div style={css} {...eventProps}>{children}</div>;
+  return <div style={css} className={className} {...domProps}>{children}</div>;
 }
 
 export function StackComponent({ props, style, children }: LayoutWrapperProps) {
